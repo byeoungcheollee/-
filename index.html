@@ -1,0 +1,266 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "framer-motion";
+import { RotateCcw, Pause, Play, ArrowLeft, ArrowRight, ArrowDown, RotateCw } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+
+const COLS = 10;
+const ROWS = 20;
+const EMPTY = 0;
+
+const PIECES = {
+  I: {
+    color: "bg-cyan-400",
+    cells: [
+      [
+        [0, 0, 0, 0],
+        [1, 1, 1, 1],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+      ],
+      [
+        [0, 0, 1, 0],
+        [0, 0, 1, 0],
+        [0, 0, 1, 0],
+        [0, 0, 1, 0],
+      ],
+      [
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+        [1, 1, 1, 1],
+        [0, 0, 0, 0],
+      ],
+      [
+        [0, 1, 0, 0],
+        [0, 1, 0, 0],
+        [0, 1, 0, 0],
+        [0, 1, 0, 0],
+      ],
+    ],
+  },
+  O: {
+    color: "bg-yellow-300",
+    cells: [
+      [
+        [1, 1],
+        [1, 1],
+      ],
+    ],
+  },
+  T: {
+    color: "bg-fuchsia-400",
+    cells: [
+      [
+        [0, 1, 0],
+        [1, 1, 1],
+        [0, 0, 0],
+      ],
+      [
+        [0, 1, 0],
+        [0, 1, 1],
+        [0, 1, 0],
+      ],
+      [
+        [0, 0, 0],
+        [1, 1, 1],
+        [0, 1, 0],
+      ],
+      [
+        [0, 1, 0],
+        [1, 1, 0],
+        [0, 1, 0],
+      ],
+    ],
+  },
+  S: {
+    color: "bg-green-400",
+    cells: [
+      [
+        [0, 1, 1],
+        [1, 1, 0],
+        [0, 0, 0],
+      ],
+      [
+        [0, 1, 0],
+        [0, 1, 1],
+        [0, 0, 1],
+      ],
+      [
+        [0, 0, 0],
+        [0, 1, 1],
+        [1, 1, 0],
+      ],
+      [
+        [1, 0, 0],
+        [1, 1, 0],
+        [0, 1, 0],
+      ],
+    ],
+  },
+  Z: {
+    color: "bg-rose-400",
+    cells: [
+      [
+        [1, 1, 0],
+        [0, 1, 1],
+        [0, 0, 0],
+      ],
+      [
+        [0, 0, 1],
+        [0, 1, 1],
+        [0, 1, 0],
+      ],
+      [
+        [0, 0, 0],
+        [1, 1, 0],
+        [0, 1, 1],
+      ],
+      [
+        [0, 1, 0],
+        [1, 1, 0],
+        [1, 0, 0],
+      ],
+    ],
+  },
+  J: {
+    color: "bg-blue-500",
+    cells: [
+      [
+        [1, 0, 0],
+        [1, 1, 1],
+        [0, 0, 0],
+      ],
+      [
+        [0, 1, 1],
+        [0, 1, 0],
+        [0, 1, 0],
+      ],
+      [
+        [0, 0, 0],
+        [1, 1, 1],
+        [0, 0, 1],
+      ],
+      [
+        [0, 1, 0],
+        [0, 1, 0],
+        [1, 1, 0],
+      ],
+    ],
+  },
+  L: {
+    color: "bg-orange-400",
+    cells: [
+      [
+        [0, 0, 1],
+        [1, 1, 1],
+        [0, 0, 0],
+      ],
+      [
+        [0, 1, 0],
+        [0, 1, 0],
+        [0, 1, 1],
+      ],
+      [
+        [0, 0, 0],
+        [1, 1, 1],
+        [1, 0, 0],
+      ],
+      [
+        [1, 1, 0],
+        [0, 1, 0],
+        [0, 1, 0],
+      ],
+    ],
+  },
+};
+
+const pieceKeys = Object.keys(PIECES);
+
+function createBoard() {
+  return Array.from({ length: ROWS }, () => Array(COLS).fill(EMPTY));
+}
+
+function randomPiece() {
+  const kind = pieceKeys[Math.floor(Math.random() * pieceKeys.length)];
+  const shape = PIECES[kind].cells[0];
+  return {
+    kind,
+    rotation: 0,
+    shape,
+    x: Math.floor(COLS / 2) - Math.ceil(shape[0].length / 2),
+    y: 0,
+  };
+}
+
+function collides(board, piece, dx = 0, dy = 0, nextRotation = piece.rotation) {
+  const rotations = PIECES[piece.kind].cells;
+  const shape = rotations[nextRotation];
+
+  for (let y = 0; y < shape.length; y++) {
+    for (let x = 0; x < shape[y].length; x++) {
+      if (!shape[y][x]) continue;
+      const newX = piece.x + x + dx;
+      const newY = piece.y + y + dy;
+
+      if (newX < 0 || newX >= COLS || newY >= ROWS) return true;
+      if (newY >= 0 && board[newY][newX] !== EMPTY) return true;
+    }
+  }
+  return false;
+}
+
+function merge(board, piece) {
+  const newBoard = board.map((row) => [...row]);
+  const shape = PIECES[piece.kind].cells[piece.rotation];
+
+  shape.forEach((row, y) => {
+    row.forEach((cell, x) => {
+      if (cell) {
+        const boardY = piece.y + y;
+        const boardX = piece.x + x;
+        if (boardY >= 0) newBoard[boardY][boardX] = piece.kind;
+      }
+    });
+  });
+
+  return newBoard;
+}
+
+function clearLines(board) {
+  const kept = board.filter((row) => row.some((cell) => cell === EMPTY));
+  const cleared = ROWS - kept.length;
+  while (kept.length < ROWS) kept.unshift(Array(COLS).fill(EMPTY));
+  return { board: kept, cleared };
+}
+
+function getDropInterval(level) {
+  return Math.max(120, 700 - (level - 1) * 60);
+}
+
+function ghostY(board, piece) {
+  let dy = 0;
+  while (!collides(board, piece, 0, dy + 1)) dy += 1;
+  return piece.y + dy;
+}
+
+function MiniBoard({ kind }) {
+  if (!kind) return <div className="h-24" />;
+  const shape = PIECES[kind].cells[0];
+  return (
+    <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${shape[0].length}, minmax(0, 1fr))` }}>
+      {shape.flat().map((cell, idx) => (
+        <div
+          key={idx}
+          className={`h-5 w-5 rounded-md border border-white/10 ${cell ? PIECES[kind].color + " shadow-sm" : "bg-white/5"}`}
+        />
+      ))}
+    </div>
+  );
+}
+
+export default function TetrisWebApp() {
+  const [board, setBoard] = useState(createBoard);
+  const [current, setCurrent] = useState(randomPiece);
+  const [next, setNext] = useState(randomPiece);
+  const [score, setScore] = useState(0);
+  const [lines, setLines] = use
